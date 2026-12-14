@@ -7,7 +7,8 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 kernel=6.18.50+rpt-rpi-2712
 rev1=bc88ac19568d23a54785206b5d0aa808e4198b3be24e7b4e797ce7437b35af93
 profile=ov5647-poc-128-64-32-rev2-window-offset-unvalidated
-candidate="$root/kernel/work/ov5647-poc-rev2-module/ov5647.ko"
+# Optional second argument: path of a rebuilt rev2 module.
+candidate="${2:-$root/kernel/work/ov5647-poc-rev2-module/ov5647.ko}"
 installed="/lib/modules/$kernel/updates/hscam/ov5647.ko"
 backup=/var/lib/hscam-poc/ov5647-poc-rev1.ko
 record=/var/lib/hscam-poc/ov5647-poc-rev2.sha256
@@ -71,5 +72,5 @@ status)
  test ! -e "$backup" || sha256sum "$backup"
  test ! -e "$record" || echo "recorded rev2: $(cat "$record")"
  ;;
-*) echo 'usage: manage-rev2.sh stage|restage|restore|status' >&2; exit 2;;
+*) echo 'usage: manage-rev2.sh stage|restage [MODULE.ko] | restore | status' >&2; exit 2;;
 esac
