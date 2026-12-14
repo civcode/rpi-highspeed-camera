@@ -159,6 +159,31 @@ std::optional<SensorSubdevice> SensorSubdevice::discover(
                         fd, VIDIOC_SUBDEV_S_SELECTION,
                         &sel) == 0;
 
+                // TRY-only probe: does the sensor honour a smaller crop
+                // size (native ROI), or only move a fixed-size window?
+                if (info.capabilities.sensorCropTryable &&
+                    current->width >= 4 && current->height >= 4) {
+                    const Rect smaller{current->x, current->y,
+                                       (current->width / 2) & ~1U,
+                                       (current->height / 2) & ~1U};
+                    v4l2_subdev_format fmt{};
+                    fmt.which = V4L2_SUBDEV_FORMAT_TRY;
+                    fmt.pad = pad;
+                    if (::ioctl(fd, VIDIOC_SUBDEV_G_FMT, &fmt) == 0) {
+                        fmt.format.width = smaller.width;
+                        fmt.format.height = smaller.height;
+                        (void)::ioctl(fd, VIDIOC_SUBDEV_S_FMT, &fmt);
+                    }
+                    sel = {};
+                    sel.which = V4L2_SUBDEV_FORMAT_TRY;
+                    sel.pad = pad;
+                    sel.target = V4L2_SEL_TGT_CROP;
+                    sel.r = toV4l2(smaller);
+                    info.capabilities.sensorCropSizeMutable =
+                        ::ioctl(fd, VIDIOC_SUBDEV_S_SELECTION, &sel) == 0 &&
+                        fromV4l2(sel.r).size() == smaller.size();
+                }
+
                 sel = {};
                 sel.which = V4L2_SUBDEV_FORMAT_ACTIVE;
                 sel.pad = pad;

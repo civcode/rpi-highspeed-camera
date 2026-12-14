@@ -54,7 +54,8 @@ HighspeedAssessment assessHighspeed(const CameraInfo &camera)
 
     result.nativeRoiAdvertised =
         camera.capabilities.sensorCropTryable &&
-        camera.capabilities.sensorCropSettable;
+        camera.capabilities.sensorCropSettable &&
+        camera.capabilities.sensorCropSizeMutable;
 
     // Historical/reference sizes, not automatically selected kernel modes.
     // No FPS value is embedded: every claim requires an actual capture trace.

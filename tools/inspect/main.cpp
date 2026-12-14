@@ -93,6 +93,7 @@ void printJson(const std::vector<hscam::CameraInfo> &cameras)
                   << ",\"sensor_crop_tryable\":" << (caps.sensorCropTryable ? "true" : "false")
                   << ",\"sensor_crop_settable\":" << (caps.sensorCropSettable ? "true" : "false")
                   << ",\"sensor_crop_exact\":" << (caps.sensorCropExact ? "true" : "false")
+                  << ",\"sensor_crop_size_mutable\":" << (caps.sensorCropSizeMutable ? "true" : "false")
                   << ",\"frame_duration_control\":" << (caps.frameDurationControl ? "true" : "false")
                   << ",\"exposure_control\":" << (caps.exposureControl ? "true" : "false")
                   << ",\"analogue_gain_control\":" << (caps.analogueGainControl ? "true" : "false")
@@ -144,8 +145,9 @@ void printHuman(const std::vector<hscam::CameraInfo> &cameras)
         std::cout << "  raw capture: " << (caps.rawCapture ? "yes" : "no") << "\n";
         std::cout << "  processed capture: " << (caps.processedCapture ? "yes" : "no") << "\n";
         std::cout << "  sensor crop: "
-                  << (caps.sensorCropSettable ? "settable" :
-                      caps.sensorCropQueryable ? "query-only" : "not exposed")
+                  << (caps.sensorCropSettable
+                          ? (caps.sensorCropSizeMutable ? "settable" : "position settable (size fixed by mode)")
+                          : caps.sensorCropQueryable ? "query-only" : "not exposed")
                   << "\n";
         if (caps.sensorCropBounds)
             std::cout << "  sensor crop bounds: " << *caps.sensorCropBounds << "\n";

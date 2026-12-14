@@ -47,12 +47,28 @@ hscam::Rect parseCrop(const std::string &text)
             static_cast<std::uint32_t>(values[2]), static_cast<std::uint32_t>(values[3])};
 }
 
+// "X,Y" in native pixel-array coordinates; either value may be "center"
+// to keep the driver default for that axis.
+hscam::CropOffset parseCropOffset(const std::string &text)
+{
+    const auto comma = text.find(',');
+    if (comma == std::string::npos || text.find(',', comma + 1) != std::string::npos)
+        throw std::runtime_error("crop offset must be X,Y (each a number or 'center')");
+    auto axis = [](const std::string &item) -> std::optional<std::int32_t> {
+        if (item == "center" || item == "centre") return std::nullopt;
+        const auto value = parseNumber<std::int32_t>(item, "crop offset");
+        if (value < 0) throw std::runtime_error("crop offset values must be non-negative");
+        return value;
+    };
+    return {axis(text.substr(0, comma)), axis(text.substr(comma + 1))};
+}
+
 void usage()
 {
     std::cerr << "usage: hscam-capture [--camera ID] [--mode ID] [--frames N] [--raw|--processed]\n"
                  "       [--size WxH] [--format PIXELFORMAT] [--representation auto|uncompressed|compressed]\n"
                  "       [--alignment native|left|right]\n"
-                 "       [--crop X,Y,W,H] [--frame-duration-us N] [--exposure-us N] [--gain X]\n"
+                 "       [--crop X,Y,W,H | --crop-offset X,Y] [--frame-duration-us N] [--exposure-us N] [--gain X]\n"
                  "       [--exact] (--discard-payload | --output PATH.hscap)\n";
 }
 
@@ -87,6 +103,7 @@ int main(int argc, char **argv)
     hscam::StreamKind streamKind = hscam::StreamKind::Raw;
     std::optional<hscam::Size> size;
     std::optional<hscam::Rect> crop;
+    std::optional<hscam::CropOffset> cropOffset;
     std::optional<std::chrono::microseconds> frameDuration;
     std::optional<std::chrono::microseconds> exposure;
     std::optional<double> gain;
@@ -104,6 +121,7 @@ int main(int argc, char **argv)
             else if (arg == "--size") size = parseSize(value("--size"));
             else if (arg == "--format") format = value("--format");
             else if (arg == "--crop") crop = parseCrop(value("--crop"));
+            else if (arg == "--crop-offset") cropOffset = parseCropOffset(value("--crop-offset"));
             else if (arg == "--frame-duration-us") frameDuration = std::chrono::microseconds(parseNumber<std::int64_t>(value("--frame-duration-us"), "frame duration"));
             else if (arg == "--exposure-us") exposure = std::chrono::microseconds(parseNumber<std::int64_t>(value("--exposure-us"), "exposure"));
             else if (arg == "--gain") gain = std::stod(value("--gain"));
@@ -142,6 +160,7 @@ int main(int argc, char **argv)
         if (size) request.stream.size = size;
         if (!format.empty()) request.stream.format = hscam::PixelFormat{format};
         request.sensor.crop = crop;
+        request.sensor.cropOffset = cropOffset;
         request.timing.frameDuration = frameDuration;
         request.timing.exposure = exposure;
         request.timing.analogueGain = gain;

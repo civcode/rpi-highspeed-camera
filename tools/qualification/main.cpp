@@ -522,6 +522,7 @@ Value cameraValue(const hscam::CameraInfo &camera)
         {"sensor_crop_tryable", camera.capabilities.sensorCropTryable},
         {"sensor_crop_settable", camera.capabilities.sensorCropSettable},
         {"sensor_crop_exact", camera.capabilities.sensorCropExact},
+        {"sensor_crop_size_mutable", camera.capabilities.sensorCropSizeMutable},
         {"frame_duration_control", camera.capabilities.frameDurationControl},
         {"exposure_control", camera.capabilities.exposureControl},
         {"analogue_gain_control", camera.capabilities.analogueGainControl}

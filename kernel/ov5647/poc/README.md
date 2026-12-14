@@ -38,6 +38,56 @@ reduced-height sensor-output experiments, NOT proven exact physical crops.
 The existing 640x240 profile retains its original 0x3815=0x35/window settings.
 All four stock register tables and mode order are preserved verbatim.
 
+## rev2: movable readout window (2026-12-14, not yet on hardware)
+
+rev1 programs Y_ADDR_START = 0 for every reduced-height mode, so the
+readout window sits at the top edge of the array (legacy `--top 0`).
+rev2 (`window_offset.py`, applied by `generate.py`) makes the window
+position adjustable and **centres it by default**:
+
+- V4L2 subdev `set_selection(V4L2_SEL_TGT_CROP)` on the four hscam modes
+  (640x240/128/64/32). The rectangle is in native pixel-array coordinates
+  (top-left = `left,top`, like an image ROI). The size is fixed by the mode:
+  2560 x 4*height (4x subsampling). Only `left`/`top` move; both are clamped
+  to the active array and rounded down to even values (Bayer order).
+- Every format set (each libcamera configure) resets the window to the centre.
+  Changing it while streaming returns `-EBUSY`. Stock modes keep their fixed crop.
+- Registers: X start/end move together (2592-column window), Y start =
+  `top - 6`; Y end stays 0x079f for 128/64/32 (legacy `--top` behaviour) and
+  moves with a 992-row window for 640x240. Written in software standby.
+- Nominal mapping `crop.left = X_START + 16`, `crop.top = Y_START + 6` comes
+  from the stock VGA/full modes. Physical position still needs a structured target.
+
+| Mode | Window size | Default (centred) left,top | Range left | Range top |
+|---|---|---|---|---|
+| 640x240 | 2560x960 | 32,498 | 16..48 | 6..970 |
+| 640x128 | 2560x512 | 32,722 | 16..48 | 6..1438 |
+| 640x64 | 2560x256 | 32,850 | 16..48 | 6..1694 |
+| 640x32 | 2560x128 | 32,914 | 16..48 | 6..1822 |
+
+Horizontal play is small (±16 px) because the 640-column output already
+spans 2560 of the 2592 active columns.
+
+Userspace: `hscam-capture --crop-offset X,Y` (either value may be `center`)
+moves the window after libcamera configuration; the capture output and the
+HSCAP manifest record the window actually used (`sensor-crop=`). `hscam-live`
+has Window X/Y fields (blank = centred). The old `--crop X,Y,W,H` stays for
+native-ROI sensors and is refused when the size is fixed by the mode.
+
+Build and staging (rev1 stays preserved in `/var/lib/hscam-poc/`):
+
+```sh
+python3 kernel/ov5647/poc/generate.py   # -> kernel/work/ov5647-poc-rev2-module
+make -C /lib/modules/$(uname -r)/build M="$PWD/kernel/work/ov5647-poc-rev2-module" modules
+sudo bash kernel/ov5647/poc/manage-rev2.sh stage     # restage for a rebuilt rev2
+sudo reboot
+# rollback to rev1: sudo bash kernel/ov5647/poc/manage-rev2.sh restore; sudo reboot
+```
+
+Host check so far: the rev2 transform applied to the upstream `rpi-6.18.y`
+`ov5647.c` compiles without warnings (x86_64 build, not the pinned Pi
+source), and the clamp/default code gives the table above.
+
 ## Results
 
 RAW10 in left-aligned SGBRG16, 1280-byte stride, two application DMA buffers.

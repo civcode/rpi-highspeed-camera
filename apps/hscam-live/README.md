@@ -39,10 +39,11 @@ The controls above the image let you edit:
 - **Frame duration (µs)**: requested sensor frame interval (e.g. `3333` for approximately 300 FPS)
 - **Exposure (µs)**: requested exposure duration (e.g. `3000`)
 - **Analogue gain**: requested gain multiplier (e.g. `1` or `2.5`)
+- **Window X / Window Y**: top-left of the sensor readout window in native pixel-array coordinates (blank = centred, the default). Needs the rev2 OV5647 module; the status line shows the window the sensor actually used. See the [rev2 notes](../../kernel/ov5647/poc/README.md) for the valid ranges (X 16–48; Y e.g. 6–1438 for 640×128).
 
-Enter values with the spinboxes and select **Apply next batch** (or press Enter in a field). The app validates all five values together; an invalid setting is rejected and **does not change the running capture**. A validated change is queued atomically: the currently running capture/export finishes with its original settings, and the worker uses the new settings when it starts its next batch. If that next batch has already started, the change takes effect one batch later. The preview status shows the settings revision and values used for the **displayed image**, so it is clear when a change has taken effect.
+Enter values with the spinboxes and select **Apply next batch** (or press Enter in a field). The app validates all values together; an invalid setting is rejected and **does not change the running capture**. A validated change is queued atomically: the currently running capture/export finishes with its original settings, and the worker uses the new settings when it starts its next batch. If that next batch has already started, the change takes effect one batch later. The preview status shows the settings revision and values used for the **displayed image**, so it is clear when a change has taken effect.
 
-There is no need to restart the GUI to change those five parameters. Camera settings remain subject to sensor/libcamera constraints; the preview stops and displays the capture error if a requested combination is rejected.
+There is no need to restart the GUI to change these parameters. Camera settings remain subject to sensor/libcamera constraints; the preview stops and displays the capture error if a requested combination is rejected.
 
 ## Save a preview image
 

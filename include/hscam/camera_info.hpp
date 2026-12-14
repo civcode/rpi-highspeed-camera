@@ -34,6 +34,9 @@ struct CameraCapabilities {
     bool sensorCropTryable{};
     bool sensorCropSettable{};
     bool sensorCropExact{};
+    // TRY negotiation honoured a smaller crop size. False when only the
+    // position can move (fixed-size readout window, e.g. hscam OV5647 modes).
+    bool sensorCropSizeMutable{};
     bool frameDurationControl{};
     bool exposureControl{};
     bool analogueGainControl{};

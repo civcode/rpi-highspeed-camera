@@ -109,6 +109,11 @@ std::string sizeString(const libcamera::Size &s)
     return std::to_string(s.width) + "x" + std::to_string(s.height);
 }
 
+std::string offsetString(std::int32_t x, std::int32_t y)
+{
+    return std::to_string(x) + "," + std::to_string(y);
+}
+
 std::string rectString(const Rect &r)
 {
     return std::to_string(r.x) + "," + std::to_string(r.y) + "+" +
@@ -604,7 +609,9 @@ public:
         if (camera_)
             (void)camera_->release();
 
-        if (sensor_ && initialSensorCrop_) {
+        // Only a size-changing crop (native ROI) changed the format here. A
+        // moved readout window is reset by the driver on the next format set.
+        if (sensor_ && initialSensorCrop_ && cropChanged_) {
             try {
                 sensor_->setFormatSize(initialSensorCrop_->size());
                 (void)sensor_->setCrop(*initialSensorCrop_);
@@ -653,10 +660,19 @@ public:
             stream.pixelFormat = libcamera::PixelFormat::fromString(it->format.name);
         }
 
+        if (request.sensor.crop && request.sensor.cropOffset)
+            throw NegotiationFailed("sensor crop and crop offset are mutually exclusive");
+        if (request.sensor.cropOffset &&
+            (!sensor_ || !sensor_->info().capabilities.sensorCropSettable))
+            throw Unsupported("camera does not expose a movable sensor readout window");
+
         std::optional<media::CropProbe> activeCrop;
         if (request.sensor.crop) {
             if (!sensor_ || !sensor_->info().capabilities.sensorCropSettable)
                 throw Unsupported("camera does not expose a mutable sensor crop");
+            if (!sensor_->info().capabilities.sensorCropSizeMutable)
+                throw Unsupported("sensor crop size is fixed by the sensor mode; "
+                                  "use a crop offset to move the readout window");
 
             const auto trial = sensor_->tryCrop(*request.sensor.crop);
             if (request.negotiation == NegotiationPolicy::Exact && !trial.exact)
@@ -664,6 +680,7 @@ public:
 
             sensor_->setFormatSize(trial.negotiated.size());
             activeCrop = sensor_->setCrop(trial.negotiated);
+            cropChanged_ = true;
 
             if (!request.stream.size)
                 stream.size = libcamera::Size(activeCrop->negotiated.width, activeCrop->negotiated.height);
@@ -836,6 +853,34 @@ public:
             }
         }
 
+        // Moving the readout window happens after libcamera's format set,
+        // because the driver resets the window to its default on every
+        // format change. Size stays as the mode defines it.
+        if (request.sensor.cropOffset) {
+            const auto current = sensor_->currentCrop();
+            if (!current)
+                throw NegotiationFailed("sensor crop became unreadable after libcamera configure");
+            Rect wanted = *current;
+            if (request.sensor.cropOffset->x)
+                wanted.x = *request.sensor.cropOffset->x;
+            if (request.sensor.cropOffset->y)
+                wanted.y = *request.sensor.cropOffset->y;
+            const auto applied = sensor_->setCrop(wanted);
+            result.sensor.crop = applied.negotiated;
+            if (!applied.exact) {
+                addAdjustment(result.adjustments, "sensor.crop_offset",
+                              offsetString(wanted.x, wanted.y),
+                              offsetString(applied.negotiated.x, applied.negotiated.y),
+                              AdjustmentSource::Sensor);
+                if (request.negotiation == NegotiationPolicy::Exact)
+                    throw ExactConfigurationFailed("sensor adjusted the requested crop offset");
+            }
+        } else if (!request.sensor.crop && sensor_) {
+            // Record the readout window in use (driver default) as evidence.
+            result.sensor.crop = sensor_->currentCrop();
+        }
+        windowRequested_ = request.sensor.crop.has_value() || request.sensor.cropOffset.has_value();
+
         stream_ = config->at(0).stream();
         if (!stream_)
             throw NegotiationFailed("configured stream has no libcamera Stream object");
@@ -859,6 +904,17 @@ public:
         auto state = std::make_shared<SessionState>(owner_, camera_, stream_, actual_);
         state->initialize();
         actual_ = state->config;
+        // A format set between configure and start would silently reset a
+        // requested window to the driver default.
+        if (windowRequested_ && sensor_ && actual_.sensor.crop) {
+            const auto active = sensor_->currentCrop();
+            if (active && *active != *actual_.sensor.crop) {
+                state->stop();
+                throw CaptureFailed("sensor readout window changed before streaming: configured " +
+                                    rectString(*actual_.sensor.crop) + ", active " +
+                                    rectString(*active));
+            }
+        }
         return std::make_unique<LibcameraSession>(std::move(state));
     }
 
@@ -869,6 +925,8 @@ private:
     std::unique_ptr<libcamera::CameraConfiguration> config_;
     std::optional<media::SensorSubdevice> sensor_;
     std::optional<Rect> initialSensorCrop_;
+    bool cropChanged_{};
+    bool windowRequested_{};
     libcamera::Stream *stream_{};
     CaptureConfiguration actual_;
     bool configured_{};
@@ -917,6 +975,7 @@ public:
                 info.capabilities.sensorCropTryable = caps.sensorCropTryable;
                 info.capabilities.sensorCropSettable = caps.sensorCropSettable;
                 info.capabilities.sensorCropExact = caps.sensorCropExact;
+                info.capabilities.sensorCropSizeMutable = caps.sensorCropSizeMutable;
                 info.capabilities.sensorNativeSize = caps.sensorNativeSize;
                 info.capabilities.sensorCropBounds = caps.sensorCropBounds;
                 info.capabilities.sensorDefaultCrop = caps.sensorDefaultCrop;

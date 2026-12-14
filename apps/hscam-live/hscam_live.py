@@ -6,6 +6,7 @@ from io import BytesIO
 import math
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import tempfile
@@ -25,6 +26,10 @@ class BatchSettings:
     frame_duration_us: int
     exposure_us: int
     gain: float
+    # Sensor readout window top-left (native pixel-array coordinates);
+    # None keeps the driver default, which is centred.
+    crop_x: int | None = None
+    crop_y: int | None = None
 
     @classmethod
     def parse(cls, values):
@@ -34,6 +39,19 @@ class BatchSettings:
                 return int(values[name])
             except (ValueError, TypeError) as exc:
                 raise ValueError(f"{name} must be a whole number") from exc
+
+        def offset(name):
+            text = values.get(name)
+            text = "" if text is None else str(text).strip()
+            if text.lower() in ("", "center", "centre"):
+                return None
+            try:
+                value = int(text)
+            except ValueError as exc:
+                raise ValueError(f"{name} must be a whole number or blank (centred)") from exc
+            if value < 0:
+                raise ValueError(f"{name} must not be negative")
+            return value
 
         try:
             gain = float(values["gain"])
@@ -46,6 +64,8 @@ class BatchSettings:
             frame_duration_us=integer("frame_duration_us"),
             exposure_us=integer("exposure_us"),
             gain=gain,
+            crop_x=offset("crop_x"),
+            crop_y=offset("crop_y"),
         )
         if result.frames < 1:
             raise ValueError("frames must be at least 1")
@@ -57,10 +77,19 @@ class BatchSettings:
             raise ValueError("gain must be a positive finite number")
         return result
 
+    def crop_offset_argument(self):
+        if self.crop_x is None and self.crop_y is None:
+            return None
+        def axis(value):
+            return "center" if value is None else str(value)
+        return f"{axis(self.crop_x)},{axis(self.crop_y)}"
+
     def summary(self):
+        offset = self.crop_offset_argument() or "centred"
         return (f"{self.frames} frames, frame {self.frame}, "
                 f"duration {self.frame_duration_us} µs, "
-                f"exposure {self.exposure_us} µs, gain {self.gain:g}")
+                f"exposure {self.exposure_us} µs, gain {self.gain:g}, "
+                f"window {offset}")
 
 
 class SharedSettings:
@@ -83,7 +112,7 @@ class SharedSettings:
 
 
 def capture_command(executable, bundle, mode, size, settings):
-    return [
+    command = [
         executable, "--mode", mode,
         "--raw", "--size", size,
         "--representation", "uncompressed",
@@ -92,6 +121,19 @@ def capture_command(executable, bundle, mode, size, settings):
         "--gain", settings.gain,
         "--frames", settings.frames, "--output", bundle,
     ]
+    offset = settings.crop_offset_argument()
+    if offset is not None:
+        command += ["--crop-offset", offset]
+    return command
+
+
+_SENSOR_CROP = re.compile(r"sensor-crop=(-?\d+),(-?\d+)\+(\d+)x(\d+)")
+
+
+def parse_sensor_crop(stdout):
+    """(x, y, width, height) of the readout window hscam-capture reports."""
+    match = _SENSOR_CROP.search(stdout or "")
+    return tuple(int(v) for v in match.groups()) if match else None
 
 
 def export_command(executable, bundle, png, settings):
@@ -138,6 +180,10 @@ def main():
     parser.add_argument("--frame-duration-us", type=int, default=3333)
     parser.add_argument("--exposure-us", type=int, default=3000)
     parser.add_argument("--gain", type=float, default=1.0)
+    parser.add_argument("--crop-x", default="",
+                        help="initial readout window left edge (blank: centred)")
+    parser.add_argument("--crop-y", default="",
+                        help="initial readout window top edge (blank: centred)")
     parser.add_argument("--scale", type=int, default=2, help="integer preview enlargement")
     args = parser.parse_args()
     if args.scale < 1:
@@ -177,6 +223,7 @@ def main():
                 raise RuntimeError(
                     f"{Path(argv[0]).name} exited {proc.returncode}:\n{stderr or stdout}"
                 )
+            return stdout
         except subprocess.TimeoutExpired as exc:
             proc.kill()
             proc.communicate()
@@ -209,7 +256,9 @@ def main():
                     bundle = tmp / f"capture-{number}.hscap"
                     png = tmp / f"frame-{number}.png"
                     timeout = max(30, settings.frames * settings.frame_duration_us / 1e6 * 4 + 15)
-                    run_command(capture_command(capture, bundle, args.mode, args.size, settings), timeout)
+                    captured = run_command(
+                        capture_command(capture, bundle, args.mode, args.size, settings), timeout)
+                    window = parse_sensor_crop(captured)
                     if stopping.is_set():
                         break
                     run_command(export_command(export, bundle, png, settings))
@@ -220,7 +269,7 @@ def main():
                     png.unlink()
                     number += 1
                     publish(("frame", image_bytes, number, time.monotonic() - start,
-                             settings, revision))
+                             settings, revision, window))
         except Exception as exc:
             if not stopping.is_set():
                 publish(("error", str(exc)))
@@ -236,6 +285,8 @@ def main():
         ("Frame duration (µs)", "frame_duration_us", initial.frame_duration_us, 1, 10000000, 100),
         ("Exposure (µs)", "exposure_us", initial.exposure_us, 1, 10000000, 100),
         ("Analogue gain", "gain", initial.gain, 0.1, 128, 0.5),
+        ("Window X (blank=centre)", "crop_x", "" if initial.crop_x is None else initial.crop_x, 0, 2624, 2),
+        ("Window Y (blank=centre)", "crop_y", "" if initial.crop_y is None else initial.crop_y, 0, 1956, 2),
     )
     field_vars = {}
     spinboxes = []
@@ -324,7 +375,7 @@ def main():
                 status.config(text="Capture stopped: " + latest[1])
                 stopping.set()
             else:
-                _, data, count, seconds, settings, revision = latest
+                _, data, count, seconds, settings, revision, window = latest
                 with Image.open(BytesIO(data)) as decoded:
                     image = decoded.convert("RGB")
                 image = image.resize(
@@ -336,8 +387,10 @@ def main():
                 image_label.image = preview
                 displayed_png = data  # The original PNG, not the scaled Tk preview.
                 save_button.config(state="normal")
+                where = ("window ?" if window is None else
+                         f"window x={window[0]} y={window[1]} {window[2]}x{window[3]}")
                 status.config(
-                    text=f"Batch {count} (settings #{revision}) | {settings.summary()} | "
+                    text=f"Batch {count} (settings #{revision}) | {settings.summary()} | {where} | "
                          f"{seconds * 1000:.0f} ms/batch | {1 / max(seconds, 1e-9):.1f} preview FPS"
                 )
         if not stopping.is_set():

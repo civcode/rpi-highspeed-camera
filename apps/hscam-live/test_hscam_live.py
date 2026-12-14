@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from hscam_live import BatchSettings, PngSaver, SharedSettings, capture_command, export_command
+from hscam_live import (BatchSettings, PngSaver, SharedSettings, capture_command,
+                        export_command, parse_sensor_crop)
 
 
 class BatchSettingsTests(unittest.TestCase):
@@ -30,11 +31,31 @@ class BatchSettingsTests(unittest.TestCase):
         exp = list(map(str, export_command("export", Path("bundle"), Path("frame.png"), settings)))
         self.assertEqual(exp[exp.index("--frame") + 1], "5")
 
+    def test_window_offset_defaults_to_driver_centre(self):
+        settings = BatchSettings.parse(self.fields)
+        self.assertEqual((settings.crop_x, settings.crop_y), (None, None))
+        cmd = list(map(str, capture_command("capture", Path("b"), "mode", "640x128", settings)))
+        self.assertNotIn("--crop-offset", cmd)
+
+    def test_window_offset_is_passed_per_axis(self):
+        for x, y, expected in (("32", "100", "32,100"), ("", "100", "center,100"),
+                               ("40", " ", "40,center"), ("center", "0", "center,0")):
+            settings = BatchSettings.parse({**self.fields, "crop_x": x, "crop_y": y})
+            cmd = list(map(str, capture_command("capture", Path("b"), "mode", "640x128", settings)))
+            with self.subTest(x=x, y=y):
+                self.assertEqual(cmd[cmd.index("--crop-offset") + 1], expected)
+
+    def test_reported_window_is_parsed(self):
+        out = "configured 640x128 SGBRG16, buffers=4, sensor-crop=32,722+2560x512\nframes=10"
+        self.assertEqual(parse_sensor_crop(out), (32, 722, 2560, 512))
+        self.assertIsNone(parse_sensor_crop("configured 640x128 SGBRG16"))
+
     def test_invalid_values_do_not_modify_active_settings(self):
         state = SharedSettings(BatchSettings.parse(self.fields))
         for field, value in (("frames", "0"), ("frame", "10"), ("frame", "-1"),
                              ("exposure_us", "0"), ("frame_duration_us", "invalid"),
-                             ("gain", "nan"), ("gain", "inf"), ("gain", "-1")):
+                             ("gain", "nan"), ("gain", "inf"), ("gain", "-1"),
+                             ("crop_x", "-2"), ("crop_y", "1.5"), ("crop_y", "top")):
             fields = {**self.fields, field: value}
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                 state.update(BatchSettings.parse(fields))

@@ -36,6 +36,7 @@ int main()
         camera.sensorModel = "imx296";
         camera.capabilities.sensorCropSettable = true;
         camera.capabilities.sensorCropTryable = true;
+        camera.capabilities.sensorCropSizeMutable = true;
         auto assessment = assessHighspeed(camera);
         require(assessment.strategy == HighspeedStrategy::NativeSensorRoi,
                 "IMX296 with mutable ROI uses stock driver");
@@ -68,6 +69,11 @@ int main()
         other.id = "other";
         other.size = {2592, 1944};
         camera.sensorModes = {normal, experimental, other};
+        // The hscam OV5647 driver lets the readout window move, but its size
+        // is fixed by the mode: that is not a native ROI sensor.
+        camera.capabilities.sensorCropSettable = true;
+        camera.capabilities.sensorCropTryable = true;
+        camera.capabilities.sensorCropSizeMutable = false;
         assessment = assessHighspeed(camera);
         require(assessment.referenceReadouts.size() == 4,
                 "OV5647 reference list should include four reduced heights");

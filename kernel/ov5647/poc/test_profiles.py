@@ -21,6 +21,13 @@ class Profiles(unittest.TestCase):
    original=re.search(pat,stock,re.S).group()
    self.assertIn(original,result)
   self.assertEqual(result.count('.reg_list'),8)
+  # rev2: movable window on the four hscam modes only; nominal 4x crop size.
+  self.assertEqual(result.count('.hscam_win_cols = 2592'),4)
+  for h in (128,64,32):
+   self.assertIn(f'.width = 2560, .height = {4*h} }}',result)
+  self.assertIn('.set_selection\t\t= ov5647_set_selection,',result)
+  self.assertIn('return &ov5647->hscam_crop;',result)
+  self.assertIn('ov5647-poc-128-64-32-rev2-window-offset-unvalidated',result)
  def test_bad_source(self):
   with self.assertRaisesRegex(ValueError,'hash'): poc.generate('wrong')
 if __name__=='__main__': unittest.main()
