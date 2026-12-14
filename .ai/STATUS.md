@@ -1,15 +1,15 @@
 # Status
 
-**Turn:** Chat AI. No open handoff (next handoff number: 0001).
+**Turn:** Coding Agent, handoff 0001 (Tier 2) open.
 
-**Milestone:** roadmap H6 — OV5647 reduced-height FPS discovery and proof;
-`apps/hscam-live` batch preview for interactive checks.
+**Milestone:** roadmap H6/H7 — OV5647 reduced-height modes with a movable,
+centred-by-default readout window (rev2 POC module).
 
-**Last known-good state:** `747bb77` (dev) — hscam-live numbered PNG snapshots.
-On-hardware evidence for the POC timing points dates from the 2026-10-29 POC
-commit `546c00a`; the hscam-live commits after it have host tests only as far
-as this repository records.
+**Last known-good state:** `747bb77` (dev) for userspace; on hardware the rev1
+POC module (`546c00a`, SHA256 `bc88ac19…`) is the last measured driver.
+rev2 (window offset) is implemented and host-compiled only.
 
-**Open decisions:** the changes the Human User wants next (asked 2026-12-14).
+**Open decisions:** none.
 
-**Next step:** implement the Human User's requested changes.
+**Next step:** read report-0001; if the window moves as expected, consider
+exposing it in qualification manifests and checking the geometry on a chart.
