@@ -2,6 +2,7 @@
 #include "hscam/error.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <cctype>
 #include <cstdint>
@@ -335,6 +336,61 @@ RenderedImage renderPreview(const BundleManifest &manifest, std::span<const std:
         }
     }
     return out;
+}
+
+RenderedImage renderMosaic(const BundleManifest &manifest, std::span<const std::byte> payload)
+{
+    const RawFrame16 raw = decodeRaw(manifest, payload);
+    RenderedImage out{raw.size, 3, std::vector<std::uint8_t>(raw.pixels.size() * 3)};
+    for (std::size_t i = 0; i < raw.pixels.size(); ++i) {
+        const auto v = to8(raw.pixels[i], raw.bitDepth);
+        out.pixels[i * 3 + 0] = out.pixels[i * 3 + 1] = out.pixels[i * 3 + 2] = v;
+    }
+    return out;
+}
+
+BayerCheck checkBayer(const RawFrame16 &raw, unsigned skipRows)
+{
+    BayerCheck result;
+    const unsigned w = raw.size.width, h = raw.size.height;
+    if (w < 3 || h < skipRows + 3 || raw.pixels.size() < static_cast<std::size_t>(w) * h)
+        return result;
+    const unsigned white = raw.bitDepth >= 16 ? 65535U : ((1U << raw.bitDepth) - 1U);
+    // Ignore near-black and near-white samples: noise floor and clipping
+    // carry no colour information.
+    const auto usable = [&](std::uint16_t v) { return v > white / 64 && v < white * 97 / 100; };
+    const auto at = [&](unsigned x, unsigned y) { return raw.pixels[static_cast<std::size_t>(y) * w + x]; };
+
+    double sum[2][2]{};
+    std::size_t count[2][2]{};
+    double rowNear{}, rowFar{}, colNear{}, colFar{};
+    std::size_t rowN{}, colN{};
+    for (unsigned y = skipRows; y < h; ++y) {
+        for (unsigned x = 0; x < w; ++x) {
+            const auto v = at(x, y);
+            if (!usable(v)) continue;
+            sum[y % 2][x % 2] += v;
+            ++count[y % 2][x % 2];
+            if (y + 2 < h && usable(at(x, y + 1)) && usable(at(x, y + 2))) {
+                rowNear += std::abs(static_cast<int>(v) - static_cast<int>(at(x, y + 1)));
+                rowFar += std::abs(static_cast<int>(v) - static_cast<int>(at(x, y + 2)));
+                ++rowN;
+            }
+            if (x + 2 < w && usable(at(x + 1, y)) && usable(at(x + 2, y))) {
+                colNear += std::abs(static_cast<int>(v) - static_cast<int>(at(x + 1, y)));
+                colFar += std::abs(static_cast<int>(v) - static_cast<int>(at(x + 2, y)));
+                ++colN;
+            }
+        }
+    }
+    for (int py = 0; py < 2; ++py)
+        for (int px = 0; px < 2; ++px) {
+            result.phaseMean[py][px] = count[py][px] ? sum[py][px] / count[py][px] : 0.0;
+            result.samples += count[py][px];
+        }
+    result.rowAlternation = rowN && rowFar > 0 ? rowNear / rowFar : 0.0;
+    result.columnAlternation = colN && colFar > 0 ? colNear / colFar : 0.0;
+    return result;
 }
 
 void writePng(const std::filesystem::path &path, const RenderedImage &image)

@@ -29,6 +29,7 @@ void usage()
                  "  hscam-export stats CAPTURE.hscap --frame N\n"
                  "  hscam-export recover CAPTURE.hscap\n"
                  "  hscam-export image CAPTURE.hscap --frame N --output frame.png\n"
+                 "  hscam-export mosaic CAPTURE.hscap --frame N --output frame.png  (grey, not demosaiced)\n"
                  "  hscam-export dng CAPTURE.hscap --frame N --output frame.dng\n"
                  "  hscam-export video CAPTURE.hscap --output preview.mp4 [--playback-fps N] [--timing fixed|sensor]\n";
 }
@@ -279,12 +280,31 @@ int main(int argc, char **argv)
             if (meta.exposure) std::cout << "actual_exposure_us=" << meta.exposure->count() << '\n';
             if (meta.analogueGain) std::cout << "actual_analogue_gain=" << *meta.analogueGain << '\n';
             if (meta.frameDuration) std::cout << "actual_frame_duration_us=" << meta.frameDuration->count() << '\n';
+            if (raw.bayer != hscam::raw::BayerOrder::None) {
+                const auto bc = hscam::raw::checkBayer(raw);
+                std::cout << "bayer_phase_mean (y%2,x%2): 00=" << bc.phaseMean[0][0]
+                          << " 01=" << bc.phaseMean[0][1] << " 10=" << bc.phaseMean[1][0]
+                          << " 11=" << bc.phaseMean[1][1] << '\n'
+                          << "bayer_alternation rows=" << bc.rowAlternation
+                          << " columns=" << bc.columnAlternation
+                          << " samples=" << bc.samples << '\n';
+                const auto verdict = [](double r) {
+                    return r == 0.0 ? "unknown (too few unsaturated samples)"
+                         : r < 1.2  ? "NO colour alternation"
+                         : r < 2.0  ? "weak colour alternation"
+                                    : "ok";
+                };
+                std::cout << "bayer_check rows: " << verdict(bc.rowAlternation)
+                          << "; columns: " << verdict(bc.columnAlternation) << '\n';
+            }
             std::cout << "Raw pixel values before gamma/ISP tone mapping; low values may yield a very dark PNG.\n";
             return 0;
         }
         if (output.empty()) throw std::runtime_error("--output is required");
         if (command == "image") {
             hscam::raw::writePng(output, hscam::raw::renderPreview(m, reader.readFrame(frame)));
+        } else if (command == "mosaic") {
+            hscam::raw::writePng(output, hscam::raw::renderMosaic(m, reader.readFrame(frame)));
         } else if (command == "dng") {
             const auto payload = reader.readFrame(frame);
             writeDng(output, m, payload, reader.frameMetadata(frame));

@@ -27,6 +27,8 @@ class Profiles(unittest.TestCase):
    self.assertIn(f'.width = 2560, .height = {4*h} }}',result)
   self.assertIn('.set_selection\t\t= ov5647_set_selection,',result)
   self.assertIn('return &ov5647->hscam_crop;',result)
+  for knob in ('hscam_x_inc','hscam_y_inc','hscam_bin'):
+   self.assertIn(f'module_param({knob}, int, 0644);',result)
   self.assertIn('ov5647-poc-128-64-32-rev2-window-offset-unvalidated',result)
  def test_bad_source(self):
   with self.assertRaisesRegex(ValueError,'hash'): poc.generate('wrong')
