@@ -50,6 +50,16 @@ class BatchSettingsTests(unittest.TestCase):
         self.assertEqual(parse_sensor_crop(out), (32, 722, 2560, 512))
         self.assertIsNone(parse_sensor_crop("configured 640x128 SGBRG16"))
 
+    def test_off_window_request_matches_reported_crop(self):
+        settings = BatchSettings.parse({**self.fields, "crop_x": "32", "crop_y": "722"})
+        cmd = list(map(str, capture_command("capture", Path("b"), "mode", "640x128", settings)))
+        self.assertEqual(cmd[cmd.index("--crop-offset") + 1], "32,722")
+        window = parse_sensor_crop(
+            "configured 640x128 SGBRG16, buffers=4, sensor-crop=32,722+2560x512")
+        self.assertEqual(window, (32, 722, 2560, 512))
+        self.assertEqual(window[2] + window[0], 2592)  # requested window stays in array
+        self.assertEqual(window[3] + window[1], 1234)
+
     def test_invalid_values_do_not_modify_active_settings(self):
         state = SharedSettings(BatchSettings.parse(self.fields))
         for field, value in (("frames", "0"), ("frame", "10"), ("frame", "-1"),

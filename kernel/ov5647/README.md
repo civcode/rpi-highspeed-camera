@@ -6,7 +6,10 @@ sequence gaps and queue overruns.** The capture/export pipeline delivered a
 PNG that the experiment owner viewed. This is a genuinely experimental
 sensor mode, not an ISP resize. The theoretical ~179 FPS target and
 exact physical pixel window have **not** been verified. The packaged
-stock module file remains available for rollback.
+stock module file remains available for rollback. The rev2 follow-up
+(movable, centred readout window) was staged on the same Pi and verified
+with default and moved 640x128 captures on 2026-12-14; see `poc/README.md`
+(rev2 section) for status and commands.
 
 ## Pinned baseline and provenance
 

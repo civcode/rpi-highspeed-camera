@@ -137,6 +137,7 @@ build/hscam-inspect --json
 ```
 
 The inventory reports libcamera-advertised raw modes and the sensor crop capabilities discovered from the media/V4L2 graph.
+On Raspberry Pi pipelines the libcamera `SystemDevices` property omits the sensor subdev node, so discovery also scans sysfs (`/sys/class/video4linux`) for `v4l-subdev*` nodes named after the camera model.
 
 ## Capture
 

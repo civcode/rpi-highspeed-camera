@@ -38,7 +38,7 @@ reduced-height sensor-output experiments, NOT proven exact physical crops.
 The existing 640x240 profile retains its original 0x3815=0x35/window settings.
 All four stock register tables and mode order are preserved verbatim.
 
-## rev2: movable readout window (2026-12-14, not yet on hardware)
+## rev2: movable readout window (2026-12-14, verified on hardware 2026-12-14)
 
 rev1 programs Y_ADDR_START = 0 for every reduced-height mode, so the
 readout window sits at the top edge of the array (legacy `--top 0`).
@@ -84,9 +84,58 @@ sudo reboot
 # rollback to rev1: sudo bash kernel/ov5647/poc/manage-rev2.sh restore; sudo reboot
 ```
 
-Host check so far: the rev2 transform applied to the upstream `rpi-6.18.y`
-`ov5647.c` compiles without warnings (x86_64 build, not the pinned Pi
-source), and the clamp/default code gives the table above.
+Host check earlier: the rev2 transform applied to the upstream `rpi-6.18.y`
+`ov5647.c` compiled without warnings (x86_64 build, not the pinned Pi
+source). Two fixes were needed before it ran on the Pi:
+
+- `window_offset.py` hooked `sensor->hscam_streaming` on a
+  `__v4l2_ctrl_grab(sensor->vflip, ...)` line that does not exist in the
+  pinned packaged `ov5647.c`; it now hooks `ov5647_s_stream` instead.
+- Sensor-subdev discovery (`src/media/sensor_subdevice.cpp`): the rpi/pisp
+  pipeline's libcamera `SystemDevices` property lists only the video capture
+  nodes and omits the sensor subdev, so crop capabilities were never found.
+  Discovery now falls back to scanning `/sys/class/video4linux` for
+  `v4l-subdev*` nodes named after the camera model when `SystemDevices`
+  yields no model match.
+
+Hardware verification (Pi 5, kernel `6.18.50+rpt-rpi-2712`, 2026-12-14):
+
+```sh
+python3 kernel/ov5647/poc/generate.py &&
+make -C /lib/modules/$(uname -r)/build M="$PWD/kernel/work/ov5647-poc-rev2-module" modules
+# ov5647.ko built clean; srcversion 6988A7C04136322D60DB780
+sudo bash kernel/ov5647/poc/manage-rev2.sh stage && sudo reboot
+# after reboot: /sys/module/ov5647/srcversion == 6988A7C04136322D60DB780,
+# no probe errors in dmesg; hscam-inspect: 5 official + 3 experimental modes,
+# "sensor crop: position settable (size fixed by mode)", bounds 16,6+2592x1944
+
+build/hscam-capture --mode 9767e16d3bd1ba1d --size 640x128 --raw \
+  --representation uncompressed --frame-duration-us 3333 --exposure-us 3000 \
+  --frames 300 --output build/hscam-rev2-default.hscap
+# configured ... sensor-crop=32,722+2560x512 (default centred, also recorded
+#   in the manifest), 299.16 FPS, 300 frames, 0 gaps/overruns
+
+build/hscam-capture --mode 9767e16d3bd1ba1d --size 640x128 --raw \
+  --representation uncompressed --frame-duration-us 3333 --exposure-us 3000 \
+  --gain 1 --crop-offset 16,16 --frames 300 --output build/hscam-rev2-moved.hscap
+# configured ... sensor-crop=16,16+2560x512, 298.85 FPS, 0 gaps/overruns
+
+build/hscam-export image build/hscam-rev2-default.hscap --frame 0 --output f.png
+# frames.bin holds 16-bit left-aligned RAW10; PNG export is an 8-bit preview
+```
+
+Policy checks on hardware: `--crop-offset 0,0` clamps to `16,6` (not
+rejected); `1000,1000` clamps to `48,1000`; the maximum `48,1438` is
+accepted; window size always stays `2560x512`; setting the selection with
+`v4l2-ctl` while a capture is streaming fails with `Device or resource
+busy` and leaves the configured window intact. Frame rate and payload
+survive an offset change (300/300 frames saved in both captures).
+
+Physical geometry is **not** yet proven: proving that offset X,Y selects
+the intended array region needs a structured chart target; a uniform or
+textureless scene cannot distinguish window positions. No `hscam-qualify
+--check-window` gate exists yet; the window policy currently lives in the
+kernel clamp/`-EBUSY` behaviour documented above.
 
 ## Results
 

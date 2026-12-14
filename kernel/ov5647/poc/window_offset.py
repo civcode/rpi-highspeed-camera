@@ -212,9 +212,15 @@ def add_window_offset(source):
     source = _replace_once(
         source, '\t\treturn &ov5647->mode->crop;\n',
         '\t\treturn &ov5647->hscam_crop;\n', 'ACTIVE crop return')
-    source = _insert_before_once(
-        source, '\t__v4l2_ctrl_grab(sensor->vflip, enable);\n',
-        '\tsensor->hscam_streaming = enable;\n\n', 'flip control grab')
+    source = _insert_after_once(
+        source,
+        'static int ov5647_s_stream(struct v4l2_subdev *sd, int enable)\n'
+        '{\n'
+        '\tstruct i2c_client *client = v4l2_get_subdevdata(sd);\n'
+        '\tstruct ov5647 *sensor = to_sensor(sd);\n'
+        '\tint ret;\n\n'
+        '\tmutex_lock(&sensor->lock);\n',
+        '\n\tsensor->hscam_streaming = enable;\n', 's_stream enable')
     source = _insert_after_once(
         source,
         '\t\t*v4l2_subdev_state_get_format(sd_state, format->pad) = mode->format;\n',

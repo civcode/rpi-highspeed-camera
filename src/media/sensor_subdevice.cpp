@@ -65,6 +65,11 @@ std::vector<Candidate> candidatesFromSystemDevices(const std::string &model,
 {
     std::vector<Candidate> out;
     const std::string wanted = lower(model);
+    // Some pipeline handlers (e.g. rpi/pisp on libcamera 0.7) list only the
+    // video capture nodes in SystemDevices and omit the sensor subdev node.
+    // When SystemDevices produced no model-name match, scan sysfs for
+    // v4l-subdev nodes whose name matches the camera model, e.g.
+    // "ov5647 10-0036".
     for (const auto raw : devices) {
         const auto dev = static_cast<dev_t>(raw);
         std::filesystem::path sys = "/sys/dev/char/" + std::to_string(major(dev)) + ":" + std::to_string(minor(dev));
@@ -80,6 +85,22 @@ std::vector<Candidate> candidatesFromSystemDevices(const std::string &model,
         if (!wanted.empty() && lower(name).find(wanted) != std::string::npos)
             score = 100;
         out.push_back({"/dev/" + base, name, score});
+    }
+    const bool modelMatched = std::any_of(out.begin(), out.end(),
+                                          [](const Candidate &c) { return c.score >= 100; });
+    if (!modelMatched) {
+        std::error_code ec;
+        for (const auto &entry : std::filesystem::directory_iterator(
+                 std::filesystem::path("/sys/class/video4linux"), ec)) {
+            const std::string base = entry.path().filename().string();
+            if (!base.starts_with("v4l-subdev"))
+                continue;
+            const std::string name =
+                readLine(std::filesystem::path("/sys/class/video4linux") / base / "name");
+            if (wanted.empty() || lower(name).find(wanted) == std::string::npos)
+                continue;
+            out.push_back({"/dev/" + base, name, 100});
+        }
     }
     std::sort(out.begin(), out.end(), [](const Candidate &a, const Candidate &b) { return a.score > b.score; });
     return out;

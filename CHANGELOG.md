@@ -98,6 +98,17 @@ This project has not published its first stable release yet.
 - Added HSCAP v1 and qualification-results v1 format contracts.
 - Added the v0.1 implementation roadmap and release-status document.
 
+- Verified POC rev2 (movable, centred-by-default OV5647 readout window) on
+  the Pi: clean module build against the pinned source, stage/reboot,
+  default 300-frame capture at 299.16 FPS recording `sensor-crop=32,722+2560x512`
+  and moved capture at `16,16` recording the applied window, clamp policy
+  confirmed (`0,0`->`16,6`, out-of-range clamps, mid-stream writes rejected
+  with `EBUSY`).
+- Fixed sensor-subdev discovery on rpi/pisp: `SystemDevices` omits the
+  sensor subdev, so discovery now falls back to a sysfs model-name scan.
+- Fixed the POC `window_offset.py` streaming-state hook anchor for the
+  pinned packaged `ov5647.c` (hooks `ov5647_s_stream` now).
+
 ### Remaining before final 0.1.0
 
 - Build and validate the Pi-specific backend on the canonical Raspberry Pi OS
