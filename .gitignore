@@ -9,3 +9,6 @@ kernel/work/
 # Python experiment/test caches
 __pycache__/
 *.pyc
+
+# Run outputs (AI workflow local archive; never git clean -x/-X)
+/out/
