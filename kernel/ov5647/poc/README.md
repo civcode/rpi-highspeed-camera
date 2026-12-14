@@ -149,9 +149,10 @@ pixel's own sample) gives:
   (a valid mosaic is well above 2 on both axes).
 
 So the frame is not a 2x2 Bayer mosaic; no demosaic order can render it
-cleanly. The converter is not the cause. Likely cause, still to be checked
-on hardware: these modes use `0x3815 = 0x17` (from the legacy `--vinc 17`)
-with the VGA table's vertical binning still on (`0x3820` bit 0). The legacy
+cleanly. The converter is not the cause. Cause confirmed on hardware
+(see the sampling results below): the sampling increment, not the
+demosaicing, produces the checkerboard; the fix needs `0x3815 = 0x35` or
+`0x3815 = 0x71`, not `0x17`. The legacy
 mode 7 table itself used `0x3815 = 0x35` and `0x3821 = 0x03`. Row 0 of the
 frame is also dark (mean ≈ 3).
 
@@ -177,6 +178,62 @@ with `stats` and `mosaic` per variant, then timing at 300 FPS for the winner:
 | B | 0x71 | 0 | rows alternate, tight cells (rows 0,1,8,9…) |
 | C | 0x35 | table | as legacy mode 7 |
 | D | 0x71 | 2 (H only) | B with horizontal binning kept |
+
+### Sampling results (run 2026-12-14, all variants measured)
+
+Module under test: `kernel/work/ov5647-poc-rev2b-module` built with
+`python3 kernel/ov5647/poc/generate.py --output kernel/work/ov5647-poc-rev2b-module`
+and staged via `manage-rev2.sh restage` + reboot (1 of 3 allowed). srcversion
+`C0F2B2F2B3155E03B56882A`, sha256
+`d6b3313c14f06437e80855f852554b12340f6a53529572479857b8c306666863`. The
+driver log confirmed the active parameters at every stream start, e.g.
+`ov5647 10-0036: hscam sampling override mode=9767e16d3bd1ba1d x_inc=0x3814:0017 y_inc=0x3815:0071 bin=0x3820:02`.
+
+Exposure calibration (640x128, 33333 us duration, gain 1): exposure 3000 us
+chosen (p50=26, p95=555, near-white 2.1%); p99 stays pinned at 1023 by small
+specular highlights on the chart at any exposure, so p95 was used as the
+headroom metric.
+
+30-frame captures (`--frame-duration-us 33333 --exposure-us 3000 --gain 1`,
+stats/mosaic/image of frame 15 in `out/handoff-0002/sampling/<variant>/`):
+
+| Variant | y_inc | bin | rows ratio | cols ratio | verdict | row0 mean / rest mean |
+|---|---|---|---:|---:|---|---:|
+| current | 0x17 | 0x20 V+H | 0.52 | 1.05 | rows NO, cols WEAK | 0.13 |
+| A | 0x17 | 0x00 | 0.54 | 1.02 | rows NO, cols WEAK | 0.13 |
+| B | 0x71 | 0x00 | 4.35 | 6.51 | ok / ok | 0.15 |
+| C | 0x35 | 0x20 V+H | 4.36 | 6.75 | ok / ok | 0.14 |
+| D | 0x71 | 0x02 H only | 4.36 | 6.77 | ok / ok | 0.14 |
+
+Key findings:
+
+- Expectation A is wrong: `y_inc=0x17` does **not** alternate rows even with
+  binning off; the increment `0x17` itself is the problem.
+- B, C and D all restore a valid alternating Bayer mosaic. C is exactly the
+  legacy raspiraw mode-7 sampling (`0x3815=0x35` + table binning), confirming
+  the historical setting.
+- Row 0 stays dark (≈0.13-0.15 of the other rows' mean) in every variant,
+  including valid-mosaic ones: an unrelated readout/register artifact, not a
+  binning symptom.
+- Timing with D vs the table default (same session): 640x128 600 f @3333/3000:
+  299.949 vs 299.810 FPS; 640x64 500 f @2000/1693: 498.782 vs 498.844;
+  640x32 650 f @1538/1227: 650.698 vs 650.656. 0 gaps/overruns both. Bayer
+  stats at the test rates (D): 128 rows 4.34 / cols 6.74 ok; 64 4.16/6.00 ok;
+  32 3.53/4.37 ok (the table default fails row alternation in all three).
+- Physical geometry: quarter-resolution NCC matching of 640x128 crops against
+  a 2592x1944 full-frame raw reference (both with D applied) places the
+  `center,1000` crop at quarter-grid (x=5,y=249) and the default centred
+  crop at (5,179), within one quarter-cell (4 sensor pixels) of the expected
+  (4,248)/(4,179); the extreme `center,6`/`center,1438` windows were
+  inconclusive only because the top/bottom bands of this bench scene carry no
+  structure (std ≈1 ADU even at gain 16). The vertical mapping
+  crop.top -> frame rows is confirmed to within 4 sensor rows.
+- **Recommendation:** set `0x3815 = 0x35` for the three window modes (variant
+  C = validated raspiraw mode-7 sampling; keep table binning 0x20). D
+  (`0x3815=0x71`, binning 0x02) scores marginally higher alternation ratios
+  and is a viable alternative, but C has historical precedent and leaves the
+  proven binning untouched. Parameters were reset to `0 0 -1` after the runs.
+
 
 ## Results
 

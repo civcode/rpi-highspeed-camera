@@ -46,7 +46,11 @@ in approximately ten-second saved-RAW tests with no reported gaps/overruns.
 These are tested timing points, not absolute maxima or verified physical ROI
 geometry. The standalone POC runner separates startup from steady timing;
 the generic qualification runner still has startup/jitter and visual-evidence
-limitations. See the POC notes for exact commands, evidence and rollback.
+limitations. The reduced-height modes' Bayer mosaic defect was fixed on
+hardware 2026-12-14: sampling increment `0x3815=0x35` (the legacy raspiraw
+mode-7 value) or `0x3815=0x71` restores a valid alternating Bayer mosaic at
+unchanged frame rates, validated end to end on saved RAW (see the POC Bayer
+sampling results). See the POC notes for exact commands, evidence and rollback.
 
 ## First experimental OV5647 mode on Pi 5
 

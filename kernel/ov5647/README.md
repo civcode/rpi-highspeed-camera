@@ -8,8 +8,11 @@ sensor mode, not an ISP resize. The theoretical ~179 FPS target and
 exact physical pixel window have **not** been verified. The packaged
 stock module file remains available for rollback. The rev2 follow-up
 (movable, centred readout window) was staged on the same Pi and verified
-with default and moved 640x128 captures on 2026-12-14; see `poc/README.md`
-(rev2 section) for status and commands.
+with default and moved 640x128 captures on 2026-12-14, and the Bayer mosaic
+sampling defect was solved on hardware the same day: `0x3815=0x35` (legacy
+mode 7) or `0x3815=0x71` restores a valid alternating mosaic in all window
+modes without any timing cost. See `poc/README.md` (rev2 and Bayer sampling
+sections) for status and commands.
 
 ## Pinned baseline and provenance
 

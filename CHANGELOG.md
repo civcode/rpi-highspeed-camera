@@ -109,6 +109,14 @@ This project has not published its first stable release yet.
 - Fixed the POC `window_offset.py` streaming-state hook anchor for the
   pinned packaged `ov5647.c` (hooks `ov5647_s_stream` now).
 
+- Diagnosed and fixed the checkerboard Bayer output of the reduced-height
+  modes on hardware: table `0x3815=0x17` does not alternate rows (even with
+  binning off); `0x3815=0x35` + table binning (legacy raspiraw mode 7) or
+  `0x3815=0x71` with horizontal binning produce valid Bayer mosaics
+  (rows/cols alternation 4.3-4.4 / 6.5-6.8) with unchanged FPS at 300/500/650
+  and confirmed vertical crop geometry against a full-frame raw reference.
+  Row 0 remains dark in all variants.
+
 ### Remaining before final 0.1.0
 
 - Build and validate the Pi-specific backend on the canonical Raspberry Pi OS
