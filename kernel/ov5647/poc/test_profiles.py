@@ -12,7 +12,7 @@ class Profiles(unittest.TestCase):
    self.assertEqual((regs[0x380a]<<8)|regs[0x380b],h)
    self.assertEqual((regs[0x380e]<<8)|regs[0x380f],r['vts'])
    self.assertGreaterEqual(r['vts']-h,24)
-   self.assertEqual(regs[0x3815],0x17)
+   self.assertEqual(regs[0x3815],0x35)  # rev3; 0x17 breaks the mosaic
    self.assertEqual((regs[0x3806]<<8)|regs[0x3807],0x079f)
    self.assertEqual(regs[0x3036],0x69)
   # Four original stock mode entries and register tables survive verbatim.
@@ -29,7 +29,7 @@ class Profiles(unittest.TestCase):
   self.assertIn('return &ov5647->hscam_crop;',result)
   for knob in ('hscam_x_inc','hscam_y_inc','hscam_bin'):
    self.assertIn(f'module_param({knob}, int, 0644);',result)
-  self.assertIn('ov5647-poc-128-64-32-rev2-window-offset-unvalidated',result)
+  self.assertIn('ov5647-poc-128-64-32-rev3-bayer-0x35-unvalidated',result)
  def test_bad_source(self):
   with self.assertRaisesRegex(ValueError,'hash'): poc.generate('wrong')
 if __name__=='__main__': unittest.main()

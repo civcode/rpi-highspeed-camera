@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# rev2 (movable readout window) staging. Preserves the installed rev1 POC
+# rev2/rev3 (movable readout window; rev3 = 0x3815 0x35) staging. Preserves the installed rev1 POC
 # module byte-for-byte. Never unloads the live driver, edits boot files or
 # reboots; a separate explicit reboot selects the staged module.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 kernel=6.18.50+rpt-rpi-2712
 rev1=bc88ac19568d23a54785206b5d0aa808e4198b3be24e7b4e797ce7437b35af93
-profile=ov5647-poc-128-64-32-rev2-window-offset-unvalidated
 # Optional second argument: path of a rebuilt rev2 module.
 candidate="${2:-$root/kernel/work/ov5647-poc-rev2-module/ov5647.ko}"
 installed="/lib/modules/$kernel/updates/hscam/ov5647.ko"
@@ -18,7 +17,10 @@ hash() { sha256sum "$1" | awk '{print $1}'; }
 
 check_candidate() {
  [[ $(modinfo -F name "$candidate") == ov5647 ]]
- [[ $(modinfo -F hscam_experimental "$candidate") == "$profile" ]]
+ case $(modinfo -F hscam_experimental "$candidate") in
+  ov5647-poc-128-64-32-rev2-window-offset-unvalidated|ov5647-poc-128-64-32-rev3-bayer-0x35-unvalidated) ;;
+  *) false;;
+ esac
  [[ $(modinfo -F vermagic "$candidate") == "$kernel "* ]]
 }
 

@@ -139,6 +139,11 @@ kernel clamp/`-EBUSY` behaviour documented above.
 
 ## Bayer mosaic check (2026-12-14)
 
+**Decision (Human User, 2026-12-14): rev3 sets `0x3815 = 0x35` for the
+640x128/64/32 modes** (variant C below; profile
+`ov5647-poc-128-64-32-rev3-bayer-0x35-unvalidated`). The 640x240 mode
+already used `0x35`. The sampling switches stay for experiments.
+
 A 640x128 snapshot from `hscam-live` shows a one-pixel green/magenta
 checkerboard. Recovering the mosaic from that PNG (bilinear keeps each
 pixel's own sample) gives:

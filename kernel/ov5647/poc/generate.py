@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Offline legacy-profile reconstruction; no installation or hardware access.
 
-rev2 adds the movable, by default centred, readout window (window_offset.py).
+rev3 (2026-12-14): vertical increment 0x3815 = 0x35 for 128/64/32 (legacy
+mode 7 sampling); 0x17 does not give a Bayer mosaic (report 0002).
+rev2 added the movable, by default centred, readout window (window_offset.py).
 rev1 (fixed window at the top of the array) is commit 546c00a.
 """
 import argparse, hashlib, importlib.util, json, pathlib, re, sys
@@ -9,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from window_offset import add_window_offset, mode_window_fields
 OUT = ROOT/'kernel/work/ov5647-poc-rev2-module'
-PROFILE = 'ov5647-poc-128-64-32-rev2-window-offset-unvalidated'
+PROFILE = 'ov5647-poc-128-64-32-rev3-bayer-0x35-unvalidated'
 # Register X window: 0x0010..0x0a2f (2592 columns) as in the stock VGA mode.
 WIN_COLS = 2592
 # 640x240: window 0x0000..0x03df (992 rows) moves as a whole.
@@ -29,7 +31,7 @@ def generate(stock):
     body=base.REG_LIST.search(stock).group('body')
     entries=[]; tables=[]; records=[]
     for height,legacy_fps,vts in PROFILES:
-        updates={0x3036:0x69,0x3814:0x71,0x3815:0x17,
+        updates={0x3036:0x69,0x3814:0x71,0x3815:0x35,
                  0x380a:height>>8,0x380b:height&255}
         extra={0x370c:0x0f,0x380c:0x07,0x380d:0x3c,
                0x380e:vts>>8,0x380f:vts&255,0x4837:0x17}
@@ -43,7 +45,7 @@ def generate(stock):
         name=f'ov5647_poc_640x{height}'
         tables.append(f'/* Legacy-derived POC; physical ROI NOT validated. */\nstatic struct regval_list {name}[] = {{\n{b}}};\n')
         # rev2: crop = nominal covered area, 4x subsampling (0x3814=0x71,
-        # 0x3815=0x17) -> 2560 x 4*height. Position set at runtime, centred
+        # 0x3815=0x35) -> 2560 x 4*height. Position set at runtime, centred
         # by default. Physical geometry still needs a structured target.
         entries.append(f'''\n\t/* POC output 640x{height}; source FOV/sampling need visual validation. */
 \t{{
