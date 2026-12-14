@@ -1,21 +1,23 @@
 # Status
 
-**Turn:** Coding Agent, handoff 0002 (Tier 2 study) open.
+**Turn:** Coding Agent, handoff 0002 (Tier 2) complete; see
+`.ai/reports/report-0002.md`.
 
-**Milestone:** OV5647 reduced-height modes: valid Bayer mosaic and verified
-readout-window geometry (rev2 POC module).
+**Milestone:** roadmap H6/H7 — OV5647 reduced-height modes. The Bayer
+mosaic defect of the window modes is root-caused and fixed on hardware:
+table `0x3815=0x17` is wrong; `0x3815=0x35` (legacy raspiraw mode 7) or
+`0x3815=0x71` (with horizontal binning) give valid mosaics at unchanged
+FPS, and the vertical crop geometry is confirmed.
 
-**Last known-good state:** `4ad7cf2` (dev) on hardware: rev2 module
-(SHA256 `5c777e65…`, srcversion `6988A7C04136322D60DB780`) — centred default
-window and `--crop-offset` work, timing as rev1 (report 0001). rev1 backup in
-`/var/lib/hscam-poc/` (`bc88ac19…`), restorable via `manage-rev2.sh restore`.
-The Bayer check and sampling switches merged after it are host-compiled only.
+**Last known-good state:** `dev` tip after the report-0002 commit for
+userspace; loaded driver is rev2b (srcversion `C0F2B2F2B3155E03B56882A`,
+SHA256 `d6b3313c14f06437e80855f852554b12340f6a53529572479857b8c306666863`)
+with parameters reset to `0 0 -1`; rev1 backup in `/var/lib/hscam-poc/`
+remains restorable via `manage-rev2.sh restore`.
 
-**Known issues:** 128/64/32 frames are not a valid Bayer mosaic (rows do not
-alternate); row 0 dark. 640x240 at 170.6 FPS needs `--frame-duration-us`
-(report 0001 measured it at the default 30 FPS).
+**Open decisions:** whether to bake `0x3815=0x35` into the generate.py mode
+table (human call; report-0002 recommends it).
 
-**Open decisions:** after report 0002, which sampling setting becomes the
-mode-table default (Human User).
-
-**Next step:** read report 0002; set the chosen sampling in `generate.py`.
+**Next step:** bake the corrected sampling into the table and re-stage;
+full-FOV chart pass for the two inconclusive extreme-crop geometry cases;
+look into the dark row 0.
