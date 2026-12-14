@@ -1,20 +1,21 @@
 # Status
 
-**Turn:** Coding Agent, handoff 0001 (Tier 2) complete; see
-`.ai/reports/report-0001.md`.
+**Turn:** Coding Agent, handoff 0002 (Tier 2 study) open.
 
-**Milestone:** roadmap H6/H7 — OV5647 reduced-height modes with a movable,
-centred-by-default readout window (rev2 POC module). **H6 rev2 is verified
-on hardware** (2026-12-14): module staged, default + moved captures, clamp
-and busy policy confirmed; physical geometry on a chart target remains open.
+**Milestone:** OV5647 reduced-height modes: valid Bayer mosaic and verified
+readout-window geometry (rev2 POC module).
 
-**Last known-good state:** `dev` tip after report-0001 commit for userspace;
-rev2 POC module (srcversion `6988A7C04136322D60DB780`, SHA256
-`5c777e653c983f2a6bda9b0997c642eb5bcf5b0fb17a82703bd99364b3ac3276`) is the
-loaded driver; rev1 backup in `/var/lib/hscam-poc/` (`bc88ac19…`) remains
-restorable via `manage-rev2.sh restore`.
+**Last known-good state:** `4ad7cf2` (dev) on hardware: rev2 module
+(SHA256 `5c777e65…`, srcversion `6988A7C04136322D60DB780`) — centred default
+window and `--crop-offset` work, timing as rev1 (report 0001). rev1 backup in
+`/var/lib/hscam-poc/` (`bc88ac19…`), restorable via `manage-rev2.sh restore`.
+The Bayer check and sampling switches merged after it are host-compiled only.
 
-**Open decisions:** none.
+**Known issues:** 128/64/32 frames are not a valid Bayer mosaic (rows do not
+alternate); row 0 dark. 640x240 at 170.6 FPS needs `--frame-duration-us`
+(report 0001 measured it at the default 30 FPS).
 
-**Next step:** structured-chart geometry test of the window position and y
-direction; then consider a qualification window case (`--crop-offset`).
+**Open decisions:** after report 0002, which sampling setting becomes the
+mode-table default (Human User).
+
+**Next step:** read report 0002; set the chosen sampling in `generate.py`.
