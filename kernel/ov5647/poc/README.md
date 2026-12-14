@@ -88,6 +88,47 @@ Host check so far: the rev2 transform applied to the upstream `rpi-6.18.y`
 `ov5647.c` compiles without warnings (x86_64 build, not the pinned Pi
 source), and the clamp/default code gives the table above.
 
+## Bayer mosaic check (2026-12-14)
+
+A 640x128 snapshot from `hscam-live` shows a one-pixel green/magenta
+checkerboard. Recovering the mosaic from that PNG (bilinear keeps each
+pixel's own sample) gives:
+
+- even columns ≈ 40, odd columns ≈ 50 in **every** row; rows do not alternate;
+- re-rendering with all four Bayer orders leaves the pattern in place;
+- `|p(y)-p(y+1)| / |p(y)-p(y+2)|` = 0.62 along rows, 1.88 along columns
+  (a valid mosaic is well above 2 on both axes).
+
+So the frame is not a 2x2 Bayer mosaic; no demosaic order can render it
+cleanly. The converter is not the cause. Likely cause, still to be checked
+on hardware: these modes use `0x3815 = 0x17` (from the legacy `--vinc 17`)
+with the VGA table's vertical binning still on (`0x3820` bit 0). The legacy
+mode 7 table itself used `0x3815 = 0x35` and `0x3821 = 0x03`. Row 0 of the
+frame is also dark (mean ≈ 3).
+
+Tools:
+
+- `hscam-export stats` now prints per-phase means and the row/column
+  alternation ratios with a verdict (`ok`, `weak`, `NO colour alternation`).
+- `hscam-export mosaic CAPTURE --frame N --output f.png` writes the samples
+  as grey levels without demosaicing.
+- Driver switches (rev2 module, read at each stream start, no reboot):
+  `/sys/module/ov5647/parameters/hscam_x_inc`, `hscam_y_inc`
+  (`0` = table, or `0x17`/`0x71`/`0x35`/`0x53`) and `hscam_bin`
+  (`-1` = table, bit 0 vertical, bit 1 horizontal binning). The active
+  values are logged in `dmesg` at stream start.
+
+Planned comparison (640x128, bright static scene, 33333/25000 µs, gain 1),
+with `stats` and `mosaic` per variant, then timing at 300 FPS for the winner:
+
+| Variant | y_inc | bin | Expectation |
+|---|---|---|---|
+| current | table (0x17) | table (V+H) | rows do not alternate |
+| A | 0x17 | 0 (off) | rows alternate (rows 0,7,8,15…) |
+| B | 0x71 | 0 | rows alternate, tight cells (rows 0,1,8,9…) |
+| C | 0x35 | table | as legacy mode 7 |
+| D | 0x71 | 2 (H only) | B with horizontal binning kept |
+
 ## Results
 
 RAW10 in left-aligned SGBRG16, 1280-byte stride, two application DMA buffers.

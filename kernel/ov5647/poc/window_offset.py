@@ -36,6 +36,71 @@ SENSOR_FIELDS = '''\
 '''
 
 HELPERS = r'''
+/*
+ * hscam research switches for the Bayer sampling of the hscam modes, read at
+ * each stream on (/sys/module/ov5647/parameters, root-writable). Defaults keep
+ * the mode tables. Only 4x subsampling patterns are accepted, so output size,
+ * crop metadata and timing registers do not change.
+ */
+static int hscam_x_inc;
+module_param(hscam_x_inc, int, 0644);
+MODULE_PARM_DESC(hscam_x_inc, "0x3814 for hscam modes: 0 = table, or 0x17/0x71/0x35/0x53");
+static int hscam_y_inc;
+module_param(hscam_y_inc, int, 0644);
+MODULE_PARM_DESC(hscam_y_inc, "0x3815 for hscam modes: 0 = table, or 0x17/0x71/0x35/0x53");
+static int hscam_bin = -1;
+module_param(hscam_bin, int, 0644);
+MODULE_PARM_DESC(hscam_bin, "hscam modes: -1 = table, else bit0 = vertical binning (0x3820 bit0), bit1 = horizontal binning (0x3821 bit0)");
+
+static bool ov5647_hscam_valid_inc(int v)
+{
+	return v == 0x17 || v == 0x71 || v == 0x35 || v == 0x53;
+}
+
+static int ov5647_hscam_set_bit0(struct v4l2_subdev *sd, u16 reg, bool on)
+{
+	u8 val;
+	int ret = ov5647_read(sd, reg, &val);
+
+	if (ret)
+		return ret;
+	return ov5647_write(sd, reg, on ? (val | 1) : (val & ~1));
+}
+
+static int ov5647_hscam_write_sampling(struct v4l2_subdev *sd)
+{
+	struct i2c_client *client = v4l2_get_subdevdata(sd);
+	int x_inc = READ_ONCE(hscam_x_inc);
+	int y_inc = READ_ONCE(hscam_y_inc);
+	int bin = READ_ONCE(hscam_bin);
+	int ret = 0;
+
+	if (x_inc && !ov5647_hscam_valid_inc(x_inc)) {
+		dev_warn(&client->dev, "hscam_x_inc %#x ignored\n", x_inc);
+		x_inc = 0;
+	}
+	if (y_inc && !ov5647_hscam_valid_inc(y_inc)) {
+		dev_warn(&client->dev, "hscam_y_inc %#x ignored\n", y_inc);
+		y_inc = 0;
+	}
+	if (bin < -1 || bin > 3) {
+		dev_warn(&client->dev, "hscam_bin %d ignored\n", bin);
+		bin = -1;
+	}
+	if (x_inc)
+		ret = ov5647_write(sd, 0x3814, x_inc);
+	if (!ret && y_inc)
+		ret = ov5647_write(sd, 0x3815, y_inc);
+	if (!ret && bin >= 0)
+		ret = ov5647_hscam_set_bit0(sd, 0x3820, bin & 1);
+	if (!ret && bin >= 0)
+		ret = ov5647_hscam_set_bit0(sd, 0x3821, bin & 2);
+	if (!ret && (x_inc || y_inc || bin >= 0))
+		dev_info(&client->dev, "hscam sampling: x_inc %#x y_inc %#x bin %d (0 / -1 = table)\n",
+			 x_inc, y_inc, bin);
+	return ret;
+}
+
 /* hscam: movable readout window helpers (research code, see window_offset.py). */
 static void ov5647_hscam_clamp_crop(const struct ov5647_mode *mode,
 				    struct v4l2_rect *r)
@@ -85,7 +150,7 @@ static void ov5647_hscam_default_crop(const struct ov5647_mode *mode,
 	ov5647_hscam_clamp_crop(mode, r);
 }
 
-/* Programs the window in software standby, after the mode register list. */
+/* Programs window and sampling in software standby, after the mode list. */
 static int ov5647_hscam_write_window(struct v4l2_subdev *sd)
 {
 	struct ov5647 *sensor = to_sensor(sd);
@@ -102,6 +167,8 @@ static int ov5647_hscam_write_window(struct v4l2_subdev *sd)
 				       mode->hscam_y_end;
 
 	ret = ov5647_write(sd, OV5647_SW_STANDBY, 0x00);
+	if (!ret)
+		ret = ov5647_hscam_write_sampling(sd);
 	if (!ret)
 		ret = ov5647_write16(sd, 0x3800, x);
 	if (!ret)

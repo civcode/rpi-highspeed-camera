@@ -517,4 +517,38 @@ void qualificationFpsSearch()
             "full-length validation retries slower short-stable candidates");
 }
 
-int main(){try{geometryAndModeIds();raw10Unpack();raw12Unpack();rawPartialGroups();rawFormatAndRenderCoverage();yuv420InfersPaddedChromaStride();bundleRejectsTrailingPayload();bundleRecovery();bundleRoundTrip();bayer16ContainerDecode();manifestRawMetadataRoundTrip();rawEncodingClassification();manifestRawValidation();qualificationRawSelection();qualificationFpsSearch();std::cout<<"hscam unit tests passed\n";return 0;}catch(const std::exception&e){std::cerr<<"unit test failed: "<<e.what()<<'\n';return 1;}}
+void bayerAlternationCheck()
+{
+    using namespace hscam;
+    // Smooth scene, 10-bit, OV5647-like unbalanced channel gains.
+    const auto scene = [](unsigned x, unsigned y) { return 300.0 + 2.0 * x + 3.0 * y; };
+    raw::RawFrame16 valid{{64, 32}, 10, raw::BayerOrder::GBRG, std::vector<std::uint16_t>(64 * 32)};
+    const double gain[2][2]{{1.0, 0.6}, {0.55, 1.0}}; // G B / R G
+    for (unsigned y = 0; y < 32; ++y)
+        for (unsigned x = 0; x < 64; ++x)
+            valid.pixels[y * 64 + x] = static_cast<std::uint16_t>(scene(x, y) * gain[y % 2][x % 2]);
+    auto check = raw::checkBayer(valid);
+    require(check.rowAlternation > 2.0 && check.columnAlternation > 2.0, "valid mosaic alternates on both axes");
+    require(check.phaseMean[0][0] > check.phaseMean[0][1], "phase means follow the mosaic");
+
+    // Every row of the same colour type (row-mixed readout): columns alternate, rows do not.
+    auto repeated = valid;
+    for (unsigned y = 0; y < 32; ++y)
+        for (unsigned x = 0; x < 64; ++x)
+            repeated.pixels[y * 64 + x] = static_cast<std::uint16_t>(scene(x, y) * gain[0][x % 2]);
+    check = raw::checkBayer(repeated);
+    require(check.rowAlternation < 1.2, "repeated row type is flagged");
+    require(check.columnAlternation > 2.0, "column alternation still detected");
+
+    // Mosaic view keeps the samples (grey, no interpolation).
+    BundleManifest m;
+    m.configuration.stream.size = {2, 1};
+    m.configuration.stream.format = {"SGBRG10_CSI2P"};
+    m.observedPlanes = {{4, 4}};
+    const std::array<std::byte, 4> packed{std::byte{0xff}, std::byte{0x00}, std::byte{0x03}, std::byte{0}}; // 1023, 0
+    const auto grey = raw::renderMosaic(m, packed);
+    require(grey.pixels.size() == 6 && grey.pixels[0] == 255 && grey.pixels[1] == 255 && grey.pixels[3] == 0,
+            "mosaic renders samples as grey");
+}
+
+int main(){try{geometryAndModeIds();raw10Unpack();raw12Unpack();rawPartialGroups();rawFormatAndRenderCoverage();yuv420InfersPaddedChromaStride();bundleRejectsTrailingPayload();bundleRecovery();bundleRoundTrip();bayer16ContainerDecode();manifestRawMetadataRoundTrip();rawEncodingClassification();manifestRawValidation();qualificationRawSelection();qualificationFpsSearch();bayerAlternationCheck();std::cout<<"hscam unit tests passed\n";return 0;}catch(const std::exception&e){std::cerr<<"unit test failed: "<<e.what()<<'\n';return 1;}}
